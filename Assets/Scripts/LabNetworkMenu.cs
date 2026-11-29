@@ -4,6 +4,13 @@ using UnityEngine;
 public class LabNetworkMenu : MonoBehaviour
 {
     private string message = "";
+    private string joinCodeInput = "";
+    private OnlineSessionLab online;
+
+    private void Awake()
+    {
+        online = GetComponent<OnlineSessionLab>();
+    }
 
     private void OnGUI()
     {
@@ -16,19 +23,39 @@ public class LabNetworkMenu : MonoBehaviour
         {
             GUILayout.Label("Game Kumpulkan Sphere");
 
-            if (GUILayout.Button("Mulai Host"))
+            GUILayout.Label("--- Mode LAN ---");
+            if (GUILayout.Button("Mulai Host (LAN)"))
                 message = nm.StartHost()
                     ? "Host aktif" : "Host gagal dimulai";
-            if (GUILayout.Button("Gabung sebagai Client"))
+            if (GUILayout.Button("Gabung sebagai Client (LAN)"))
                 message = nm.StartClient()
                     ? "Mencoba terhubung..." : "Client gagal dimulai";
 
+            GUILayout.Label("--- Mode Online ---");
+            if (online != null)
+            {
+                GUILayout.Label(online.Status);
+                GUI.enabled = online.Ready && !online.Busy;
+                if (GUILayout.Button("Buat Room Online (Host)"))
+                    online.CreateRoom();
+
+                GUILayout.Label("Kode room:");
+                joinCodeInput = GUILayout.TextField(joinCodeInput, 8).ToUpper();
+                if (GUILayout.Button("Gabung Room Online"))
+                    online.JoinRoom(joinCodeInput);
+                GUI.enabled = true;
+            }
+
             if (!string.IsNullOrEmpty(nm.DisconnectReason))
-                GUILayout.Label("Ditolak: " + nm.DisconnectReason);
+                GUILayout.Label("Terputus: " + nm.DisconnectReason);
         }
         else
         {
             GUILayout.Label("Mode: " + (nm.IsHost ? "Host" : "Client"));
+
+            if (online != null && nm.IsHost
+                && !string.IsNullOrEmpty(online.JoinCode))
+                GUILayout.Label("Kode room: " + online.JoinCode);
 
             if (nm.IsClient && !nm.IsConnectedClient)
                 GUILayout.Label("Menunggu koneksi ke server...");
@@ -60,12 +87,14 @@ public class LabNetworkMenu : MonoBehaviour
                 if (GUILayout.Button(label))
                     message = gm.StartMatch()
                         ? "Pertandingan dimulai"
-                        : "Butuh minimal 2 pemain terhubung";
+                        : "Butuh 2 pemain terhubung";
             }
 
             if (GUILayout.Button("Putuskan / Hentikan"))
             {
-                nm.Shutdown();
+                if (online != null && online.InSession)
+                    online.Leave();
+                else nm.Shutdown();
                 message = "Sesi dihentikan";
             }
         }

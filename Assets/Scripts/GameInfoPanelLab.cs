@@ -21,28 +21,20 @@ public static class GameInfoPanelLab
         GUILayout.Label("Status: " + status);
         GUILayout.Label("Waktu: " + gm.RemainingSeconds.Value + " detik");
 
-        GUILayout.Label("--- Papan Skor ---");
-        var players = UnityEngine.Object.FindObjectsByType<NetworkPlayerLab>(
-            FindObjectsSortMode.None);
-        System.Array.Sort(players,
-            (a, b) => b.Score.Value.CompareTo(a.Score.Value));
-
-        foreach (var p in players)
+        foreach (var p in UnityEngine.Object.FindObjectsByType<NetworkPlayerLab>(
+            FindObjectsSortMode.None))
             GUILayout.Label($"Pemain ID {p.OwnerClientId}"
-                + (p.IsOwner ? " (Anda)" : "") + " : " + p.Score.Value);
+                + (p.IsOwner ? " (Anda)" : "") + ": skor " + p.Score.Value);
 
         if (gm.State.Value == GameState.Finished)
         {
-            GUILayout.Label("=== HASIL AKHIR ===");
-            foreach (var line in gm.Ranking.Value.ToString().Split('|'))
-                GUILayout.Label(line);
-
             if (gm.IsDraw.Value)
-                GUILayout.Label("Juara 1 seri");
+                GUILayout.Label("HASIL: SERI");
             else if (gm.WinnerId.Value == (int)nm.LocalClientId)
-                GUILayout.Label("ANDA JUARA 1");
+                GUILayout.Label("HASIL: ANDA MENANG");
             else
-                GUILayout.Label("Juara 1: Pemain ID " + gm.WinnerId.Value);
+                GUILayout.Label("HASIL: ANDA KALAH (pemenang ID "
+                    + gm.WinnerId.Value + ")");
         }
     }
 }
