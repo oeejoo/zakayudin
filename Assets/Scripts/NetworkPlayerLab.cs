@@ -13,16 +13,37 @@ public class NetworkPlayerLab : NetworkBehaviour
         NetworkVariableReadPermission.Everyone,
         NetworkVariableWritePermission.Server);
 
+    public NetworkVariable<int> Score = new(
+        0,
+        NetworkVariableReadPermission.Everyone,
+        NetworkVariableWritePermission.Server);
+
     private double nextAllowedTime;
+
+    // Empat posisi awal (sudut arena)
+    private static readonly Vector3[] StartSlots =
+    {
+        new Vector3(-2f, 1f, -2f),
+        new Vector3( 2f, 1f, -2f),
+        new Vector3(-2f, 1f,  2f),
+        new Vector3( 2f, 1f,  2f),
+    };
+
+    private Vector3 GetStartPosition()
+    {
+        return StartSlots[(int)(OwnerClientId % 4)];
+    }
+
+    private static bool IsMatchRunning()
+    {
+        return GameManagerLab.Instance != null
+            && GameManagerLab.Instance.State.Value == GameState.Running;
+    }
 
     public override void OnNetworkSpawn()
     {
         Position.OnValueChanged += ApplyPosition;
-        if (IsServer)
-        {
-            float x = (OwnerClientId % 2 == 0) ? -2f : 2f;
-            Position.Value = new Vector3(x, 1f, 0f);
-        }
+        if (IsServer) Position.Value = GetStartPosition();
         transform.position = Position.Value;
     }
 
@@ -36,6 +57,16 @@ public class NetworkPlayerLab : NetworkBehaviour
         transform.position = after;
     }
 
+    // Dipanggil server saat pertandingan baru (slot = urutan pemain)
+    public void ServerResetForMatch(int slot)
+    {
+        if (!IsServer) return;
+        Position.Value = StartSlots[slot % StartSlots.Length];
+        Steps.Value = 0;
+        Score.Value = 0;
+        nextAllowedTime = 0;
+    }
+
     public void RequestStep(int dx, int dz)
     {
         if (!IsSpawned || !IsOwner) return;
@@ -43,17 +74,12 @@ public class NetworkPlayerLab : NetworkBehaviour
     }
 
     [Rpc(SendTo.Server)]
-
-    private void StepRpc(int dx, int dz,
-
-    RpcParams rpcParams = default)
+    private void StepRpc(int dx, int dz, RpcParams rpcParams = default)
     {
-        if (rpcParams.Receive.SenderClientId != OwnerClientId)
-            return;
-        if (Mathf.Abs(dx) > 1 || Mathf.Abs(dz) > 1)
-            return;
-        if (Mathf.Abs(dx) + Mathf.Abs(dz) != 1)
-            return;
+        if (rpcParams.Receive.SenderClientId != OwnerClientId) return;
+        if (!IsMatchRunning()) return;
+        if (Mathf.Abs(dx) > 1 || Mathf.Abs(dz) > 1) return;
+        if (Mathf.Abs(dx) + Mathf.Abs(dz) != 1) return;
 
         double now = NetworkManager.ServerTime.Time;
         if (now < nextAllowedTime) return;
@@ -66,8 +92,23 @@ public class NetworkPlayerLab : NetworkBehaviour
 
         Position.Value = next;
         Steps.Value++;
-        Debug.Log($"Server: pemain {OwnerClientId}, " +
-        $"posisi {next}, langkah {Steps.Value}");
+        GameManagerLab.Instance.TryCollect(this);
+    }
+
+    public void RequestReset()
+    {
+        if (!IsSpawned || !IsOwner) return;
+        ResetRpc();
+    }
+
+    [Rpc(SendTo.Server)]
+    private void ResetRpc(RpcParams rpcParams = default)
+    {
+        if (rpcParams.Receive.SenderClientId != OwnerClientId) return;
+        if (IsMatchRunning()) return;
+        Position.Value = GetStartPosition();
+        Steps.Value = 0;
+        Score.Value = 0;
     }
 
     private void OnGUI()
@@ -76,11 +117,11 @@ public class NetworkPlayerLab : NetworkBehaviour
         if (Camera.main == null) return;
 
         Vector3 screen = Camera.main.WorldToScreenPoint(
-        transform.position + Vector3.up * 1.5f);
+            transform.position + Vector3.up * 1.5f);
         if (screen.z <= 0f) return;
 
-        string label = $"ID {OwnerClientId} | langkah {Steps.Value}";
-        GUI.Label(new Rect(screen.x - 80f,
-        Screen.height - screen.y, 220f, 25f), label);
+        string label = $"ID {OwnerClientId} | skor {Score.Value}";
+        GUI.Label(new Rect(screen.x - 60f,
+            Screen.height - screen.y, 220f, 25f), label);
     }
 }
