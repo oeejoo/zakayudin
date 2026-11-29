@@ -1,5 +1,8 @@
 using Unity.Netcode;
 using UnityEngine;
+#if ENABLE_INPUT_SYSTEM
+using UnityEngine.InputSystem;
+#endif
 
 public class NetworkPlayerLab : NetworkBehaviour
 {
@@ -19,6 +22,7 @@ public class NetworkPlayerLab : NetworkBehaviour
         NetworkVariableWritePermission.Server);
 
     private double nextAllowedTime;
+    private float localNextStepTime;
 
     // Empat posisi awal (sudut arena)
     private static readonly Vector3[] StartSlots =
@@ -65,6 +69,38 @@ public class NetworkPlayerLab : NetworkBehaviour
         Steps.Value = 0;
         Score.Value = 0;
         nextAllowedTime = 0;
+    }
+
+    private void Update()
+    {
+        if (!IsSpawned || !IsOwner) return;
+        if (!IsMatchRunning()) return;
+        if (Time.time < localNextStepTime) return;
+
+        int dx = 0;
+        int dz = 0;
+
+#if ENABLE_INPUT_SYSTEM
+        Keyboard keyboard = Keyboard.current;
+        if (keyboard != null)
+        {
+            if (keyboard.upArrowKey.wasPressedThisFrame || keyboard.wKey.wasPressedThisFrame) dz = 1;
+            else if (keyboard.downArrowKey.wasPressedThisFrame || keyboard.sKey.wasPressedThisFrame) dz = -1;
+            else if (keyboard.leftArrowKey.wasPressedThisFrame || keyboard.aKey.wasPressedThisFrame) dx = -1;
+            else if (keyboard.rightArrowKey.wasPressedThisFrame || keyboard.dKey.wasPressedThisFrame) dx = 1;
+        }
+#else
+        if (Input.GetKeyDown(KeyCode.UpArrow) || Input.GetKeyDown(KeyCode.W)) dz = 1;
+        else if (Input.GetKeyDown(KeyCode.DownArrow) || Input.GetKeyDown(KeyCode.S)) dz = -1;
+        else if (Input.GetKeyDown(KeyCode.LeftArrow) || Input.GetKeyDown(KeyCode.A)) dx = -1;
+        else if (Input.GetKeyDown(KeyCode.RightArrow) || Input.GetKeyDown(KeyCode.D)) dx = 1;
+#endif
+
+        if (dx != 0 || dz != 0)
+        {
+            localNextStepTime = Time.time + 0.16f;
+            RequestStep(dx, dz);
+        }
     }
 
     public void RequestStep(int dx, int dz)
